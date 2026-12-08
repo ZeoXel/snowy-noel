@@ -1,0 +1,5 @@
+{
+  "name": "snowy-noel",
+  "owner": { "name": "ZeoXel" },
+  "plugins": [{ "name": "snowy-noel", "source": "./" }]
+}
