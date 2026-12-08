@@ -4,6 +4,8 @@
 
 A light-window Christmas theme for the Claude Code desktop app: a sunny snowy morning drawn on an ASCII tile grid, in Claude's warm beige.
 
+![Snowy Noel 背景场景](assets/screenshot.png)
+
 - 左边是一棵装饰好的圣诞树，树上的小灯会慢慢闪，树下放着礼物
 - 右边雪松前有一只驯鹿，会低头吃雪、再抬头
 - 一只小鸟在侧栏边缘来回飞，会扇翅膀
@@ -36,3 +38,7 @@ claude plugin install snowy-noel --marketplace ZeoXel/snowy-noel
 - 如果还装了 theme-examples 之类的主题插件，先用 `/custom-theme off` 关掉它，不然它每轮都会把背景换回去
 
 需要支持主题背景的 Claude 桌面端版本。
+
+## 许可 / License
+
+MIT
