@@ -1,7 +1,8 @@
 // Snowy Noel: a sunny Christmas morning on a tile grid, every tile a square with a glyph in it, in Claude's warm beige.
-// Three depths of snow: a hazy far ridge with tiny pines, a mid ridge with a few pines, the near drifts. A reindeer grazes
-// at the bottom left, a decorated tree stands at the right, Santa's sleigh crosses the sky at the top left, glyph snow
-// drifts down. Farther things are paler and cast lighter or no shadows. A LIGHT-window scene.
+// Three depths of snow: a hazy far ridge with tiny pines, a mid ridge with a few pines, the near drifts. The scene is
+// laid out in three columns around the app's glass chat column: the left holds Santa's sleigh above a grazing reindeer,
+// the right the sun above a decorated tree, and the middle is left open (sky, a far valley, no sprites, no falling
+// snow), so nothing smears behind the glass. Farther things are paler and cast lighter or no shadows. A LIGHT-window scene.
 // Pure string building, the same every time: shapes are drawn from geometry and rasterised onto the grid.
 
 const CELL = 15
@@ -10,6 +11,8 @@ const H = 1000
 const COLUMNS = Math.ceil(W / CELL)
 const ROWS = Math.ceil(H / CELL)
 const GLYPHS = '*+x:;%#*+'
+/** The open middle, in cells: the app's chat column sits over it behind blurred glass, so nothing busy goes here. */
+const AISLE = { from: 32, to: 75 } as const
 
 type Cell = { x: number; y: number; kind: string; body?: boolean }
 type Paint = { tile: string; glyph: string; opacity: number }
@@ -85,7 +88,7 @@ function snowCells(): Cell[] {
   const cells: Cell[] = []
   for (let x = 0; x < COLUMNS; x += 1) {
     const top = groundTop(x)
-    const middle = x > 40 && x < 70
+    const middle = x >= AISLE.from && x <= AISLE.to
     for (let y = top; y < Math.min(ROWS, top + 2); y += 1) {
       const pick = hash(x + 3, y + 51)
       const kind = middle ? 'v' : y === top || pick < 0.55 ? 'w' : 'W'
@@ -412,11 +415,11 @@ const GRAZE: readonly (readonly [number, number])[] = [
   [-8, -3],
 ]
 
-/** Where the sleigh flies: from near the sidebar out over the window and back, in cells. */
-const FLIGHT = { from: [4, 7], to: [30, 3], seconds: 80 } as const
+/** Where the sleigh drifts: a slow loop in the left column, never into the aisle, in cells. */
+const FLIGHT = { from: [2, 7], to: [6, 4], seconds: 26 } as const
 
 export function buildScene(): string {
-  const deerX = 29
+  const deerX = 18
   const deerY = groundTop(deerX) - 6
   const tree = treeCells()
   const snow = snowCells()
@@ -425,8 +428,8 @@ export function buildScene(): string {
   const midTop = (x: number): number => ridgeTop(x, ROWS - 11, 1.6, 4)
   const far = ridge(farTop, 'F', 'farTile')
   const mid = ridge(midTop, 'M', 'midTile')
-  const farPines = [[4, 6], [24, 5], [36, 7], [51, 5], [60, 6], [79, 7], [99, 5]].flatMap(([x = 0, rows = 5]) => tinyPine(x, farTop(x) + 1, rows))
-  const midPines = [14, 66].flatMap(x => recolor(pineCells(x, midTop(x) + 1, 2, 6, false), 'm'))
+  const farPines = [[3, 5], [12, 6], [28, 5], [79, 6], [102, 5]].flatMap(([x = 0, rows = 5]) => tinyPine(x, farTop(x) + 1, rows))
+  const midPines = [6, 104].flatMap(x => recolor(pineCells(x, midTop(x) + 1, 2, 6, false), 'm'))
 
   const [fx, fy] = FLIGHT.from
   const [tx, ty] = FLIGHT.to
@@ -439,8 +442,7 @@ text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 .glow{animation:breathe 14s ease-in-out infinite alternate}
 .fallA{animation:fall 60s linear infinite}.fallB{animation:fall 95s linear infinite}
 .swayA{animation:sway 11s ease-in-out infinite alternate}.swayB{animation:sway 15s ease-in-out infinite alternate-reverse}
-.sleighX{animation:sleighX ${FLIGHT.seconds}s ease-in-out infinite}
-.flip{transform-box:fill-box;transform-origin:center;animation:flip ${FLIGHT.seconds}s steps(1) infinite}
+.sleighX{animation:sleighX ${FLIGHT.seconds}s ease-in-out infinite alternate}
 .bob{animation:bob 2.6s ease-in-out infinite alternate}
 @keyframes turn{0%{opacity:0}1.5%{opacity:1}25%{opacity:1}26.5%{opacity:0}100%{opacity:0}}
 @keyframes flap{0%{opacity:1}50%{opacity:0}}
@@ -449,8 +451,7 @@ text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 @keyframes breathe{from{opacity:.55}to{opacity:1}}
 @keyframes fall{from{transform:translateY(0)}to{transform:translateY(${H}px)}}
 @keyframes sway{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
-@keyframes sleighX{0%{transform:translate(${fx * CELL}px,${fy * CELL}px)}50%{transform:translate(${tx * CELL}px,${ty * CELL}px)}100%{transform:translate(${fx * CELL}px,${fy * CELL}px)}}
-@keyframes flip{0%{transform:scaleX(1)}50%{transform:scaleX(-1)}}
+@keyframes sleighX{from{transform:translate(${fx * CELL}px,${fy * CELL}px)}to{transform:translate(${tx * CELL}px,${ty * CELL}px)}}
 @keyframes bob{from{transform:translateY(0)}to{transform:translateY(-9px)}}
 .sleighX{transform:translate(${fx * CELL}px,${fy * CELL}px)}.pose:first-child,.stride:first-child{opacity:1}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}`
@@ -464,22 +465,24 @@ text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 <pattern id="snowTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#f6f3ec" stroke="#fff" stroke-opacity="0.3"/><text x="${CELL / 2}" y="11" fill="#ddd8cb">+</text></pattern>
 <pattern id="midTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#f3f0e8"/><text x="${CELL / 2}" y="11" fill="#e2ddd1">:</text></pattern>
 <pattern id="farTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#efebe3"/><text x="${CELL / 2}" y="11" fill="#e5e0d5">.</text></pattern>
-<mask id="sides" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#edges)"/></mask>`
+<mask id="sides" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#edges)"/></mask>
+<linearGradient id="open" x1="0" y1="0" x2="1" y2="0"><stop offset="${(AISLE.from - 4) / COLUMNS}" stop-color="#fff"/><stop offset="${(AISLE.from + 2) / COLUMNS}" stop-color="#fff" stop-opacity="0"/><stop offset="${(AISLE.to - 2) / COLUMNS}" stop-color="#fff" stop-opacity="0"/><stop offset="${(AISLE.to + 4) / COLUMNS}" stop-color="#fff"/></linearGradient>
+<mask id="aisle" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#open)"/></mask>`
 
   // The grazing reindeer, mirrored to face into the scene.
   const place = (cells: Cell[]): Cell[] => shift(mirror(cells), deerX, deerY)
   const deer = shadowed(place(reindeerCells([0, 0], 'body')), 0.22) + `<g>${GRAZE.map((head, i) => `<g class="pose" style="animation-delay:-${(18 * (4 - i)) / 4}s">${shadowed(place(reindeerCells(head, 'head')), 0.22)}</g>`).join('')}</g>`
 
-  // The sleigh is far up in the sky: drawn smaller, no shadow on the snow.
+  // The sleigh is far up in the sky: drawn smaller, no shadow on the snow, facing into the scene.
   const legs = [0, 1].map(i => `<g class="stride" style="animation-delay:-${i * 0.45}s">${mosaic(teamLegs(i))}</g>`).join('')
-  const sleigh = `<g class="sleighX"><g class="flip"><g class="bob"><g transform="scale(0.72)">${mosaic(teamBody())}<g>${legs}</g></g></g></g></g>`
+  const sleigh = `<g class="sleighX"><g class="bob"><g transform="scale(0.6)">${mosaic(teamBody())}<g>${legs}</g></g></g></g>`
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" font-family="monospace"><style>${style}</style><defs>${defs}</defs>
 <rect width="${W}" height="${H}" fill="url(#sky)"/>
 <rect width="${W}" height="${H}" fill="url(#grid)" mask="url(#sides)"/>
 <g class="glow"><ellipse cx="${W - 13 * CELL}" cy="${9 * CELL}" rx="520" ry="420" fill="url(#sun)"/></g>
 ${mosaic(sunCells())}${twinkle(sunCells(), 0.12, '#fffaf0', 0.6)}
-${snowfall('far', 46, 11, '#b9b09c', 'fallB', 'swayB', 17)}
+<g mask="url(#aisle)">${snowfall('far', 46, 11, '#b9b09c', 'fallB', 'swayB', 17)}</g>
 ${far.fill}${mosaic(far.cells)}${mosaic(farPines)}
 <rect y="${(ROWS - 24) * CELL}" width="${W}" height="${12 * CELL}" fill="url(#haze)"/>
 ${mid.fill}${mosaic(mid.cells)}${shadowed(midPines, 0.1)}
@@ -488,6 +491,6 @@ ${deer}
 ${shadowed(tree, 0.22)}${twinkle(tree.filter(c => c.kind === 'l' || c.kind === 'y'), 0.7, '#fffaf0', 0.75)}
 ${sleigh}
 ${sparkle(1420, 330, 2.2, 2.2, 8)}${sparkle(300, 210, 2, 3.6, 9)}${sparkle(1540, 470, 2, 6.1, 11)}${sparkle(1250, 120, 1.8, 0.7, 7)}${sparkle(90, 120, 1.8, 7.5, 9)}${sparkle(420, 380, 2, 1.9, 8)}
-${snowfall('near', 24, 16, '#a99f88', 'fallA', 'swayA', 41)}
+<g mask="url(#aisle)">${snowfall('near', 30, 16, '#a99f88', 'fallA', 'swayA', 41)}</g>
 </svg>`
 }
