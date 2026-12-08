@@ -1,8 +1,7 @@
 // Snowy Noel: a sunny Christmas morning on a tile grid, every tile a square with a glyph in it, in Claude's warm beige.
-// Three depths of snow: a hazy far ridge with tiny pines, a mid ridge with a few pines, the near drifts. The scene is
-// laid out in three columns around the app's glass chat column: the left holds Santa's sleigh above a grazing reindeer,
-// the right the sun above a decorated tree, and the middle holds only far, pale things (a valley with a cabin and small
-// pines, thinner snowfall), so what sits behind the glass blurs into soft shapes instead of smears. Farther things are paler and cast lighter or no shadows. A LIGHT-window scene.
+// Three depths of snow: a hazy far ridge with tiny pines, a mid ridge with a few pines, the near drifts. One whole
+// landscape; the key figures stand at the sides, clear of the app's chat column: Santa's sleigh above a grazing reindeer
+// on the left, the sun above a decorated tree on the right. Farther things are paler and cast lighter or no shadows. A LIGHT-window scene.
 // Pure string building, the same every time: shapes are drawn from geometry and rasterised onto the grid.
 
 const CELL = 15
@@ -11,8 +10,6 @@ const H = 1000
 const COLUMNS = Math.ceil(W / CELL)
 const ROWS = Math.ceil(H / CELL)
 const GLYPHS = '*+x:;%#*+'
-/** The middle, in cells: the app's chat column sits over it behind blurred glass, so only far, pale things go here. */
-const AISLE = { from: 32, to: 75 } as const
 
 type Cell = { x: number; y: number; kind: string; body?: boolean }
 type Paint = { tile: string; glyph: string; opacity: number }
@@ -30,7 +27,6 @@ const KINDS: Record<string, Paint> = {
   t: { tile: '#8b6446', glyph: '#b48c6c', opacity: 1 }, // trunk
   w: { tile: '#fdfcf8', glyph: '#dedacf', opacity: 1 }, // snow
   W: { tile: '#ece8de', glyph: '#cfc9bb', opacity: 1 }, // snow in shade
-  v: { tile: '#f6f3ec', glyph: '#e0dccf', opacity: 0.7 }, // thin snow under the prompt box
   d: { tile: '#a87450', glyph: '#d0a27e', opacity: 1 }, // reindeer coat
   D: { tile: '#6f4e37', glyph: '#9c7a5e', opacity: 1 }, // antler, leg
   e: { tile: '#d8b795', glyph: '#f1dcc4', opacity: 1 }, // reindeer belly, muzzle, tail
@@ -52,7 +48,6 @@ const KINDS: Record<string, Paint> = {
   fh: { tile: '#c9cfba', glyph: '#d9dece', opacity: 1 },
   fs: { tile: '#f6f4ee', glyph: '#e8e4da', opacity: 1 },
   ft: { tile: '#cdbfad', glyph: '#ddd2c4', opacity: 1 },
-  fy: { tile: '#efd6a6', glyph: '#f8ead0', opacity: 1 }, // far cabin window, lit
 }
 
 function hash(x: number, y: number): number {
@@ -89,10 +84,9 @@ function snowCells(): Cell[] {
   const cells: Cell[] = []
   for (let x = 0; x < COLUMNS; x += 1) {
     const top = groundTop(x)
-    const middle = x >= AISLE.from && x <= AISLE.to
     for (let y = top; y < Math.min(ROWS, top + 2); y += 1) {
       const pick = hash(x + 3, y + 51)
-      const kind = middle ? 'v' : y === top || pick < 0.55 ? 'w' : 'W'
+      const kind = y === top || pick < 0.55 ? 'w' : 'W'
       cells.push({ x, y, kind })
     }
   }
@@ -192,14 +186,6 @@ function tinyPine(cx: number, base: number, rows: number): Cell[] {
   }
   cells.push({ x: cx, y: base - 1, kind: 'ft' })
   return cells
-}
-
-/** A far cabin in the valley: snowed roof, a chimney, two lit windows. */
-const CABIN = ['......T..', '..SSSSTS.', '.SSSSSSSS', 'SSSSSSSSSS', '.TTYTTYTT.', '.TTTTTTTT.']
-
-function cabinCells(cx: number, base: number): Cell[] {
-  const kinds: Record<string, string> = { S: 'fs', T: 'ft', Y: 'fy' }
-  return art(CABIN, cx - 5, base - CABIN.length).map(c => ({ ...c, kind: kinds[c.kind] ?? c.kind }))
 }
 
 /** Cells repainted with another palette: the same pine a step farther back. */
@@ -424,7 +410,7 @@ const GRAZE: readonly (readonly [number, number])[] = [
   [-8, -3],
 ]
 
-/** Where the sleigh drifts: a slow loop in the left column, never into the aisle, in cells. */
+/** Where the sleigh drifts: a slow loop at the top left, clear of the chat column, in cells. */
 const FLIGHT = { from: [2, 7], to: [6, 4], seconds: 26 } as const
 
 export function buildScene(): string {
@@ -437,8 +423,7 @@ export function buildScene(): string {
   const midTop = (x: number): number => ridgeTop(x, ROWS - 11, 1.6, 4)
   const far = ridge(farTop, 'F', 'farTile')
   const mid = ridge(midTop, 'M', 'midTile')
-  const farPines = [[3, 5], [12, 6], [28, 5], [40, 5], [46, 6], [61, 5], [67, 6], [79, 6], [102, 5]].flatMap(([x = 0, rows = 5]) => tinyPine(x, farTop(x) + 1, rows))
-  const cabin = cabinCells(54, farTop(54) + 1)
+  const farPines = [[3, 5], [12, 6], [28, 5], [43, 6], [58, 5], [66, 7], [79, 6], [102, 5]].flatMap(([x = 0, rows = 5]) => tinyPine(x, farTop(x) + 1, rows))
   const midPines = [6, 104].flatMap(x => recolor(pineCells(x, midTop(x) + 1, 2, 6, false), 'm'))
 
   const [fx, fy] = FLIGHT.from
@@ -475,9 +460,7 @@ text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 <pattern id="snowTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#f6f3ec" stroke="#fff" stroke-opacity="0.3"/><text x="${CELL / 2}" y="11" fill="#ddd8cb">+</text></pattern>
 <pattern id="midTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#f3f0e8"/><text x="${CELL / 2}" y="11" fill="#e2ddd1">:</text></pattern>
 <pattern id="farTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#efebe3"/><text x="${CELL / 2}" y="11" fill="#e5e0d5">.</text></pattern>
-<mask id="sides" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#edges)"/></mask>
-<linearGradient id="open" x1="0" y1="0" x2="1" y2="0"><stop offset="${(AISLE.from - 4) / COLUMNS}" stop-color="#fff"/><stop offset="${(AISLE.from + 2) / COLUMNS}" stop-color="#fff" stop-opacity="0.4"/><stop offset="${(AISLE.to - 2) / COLUMNS}" stop-color="#fff" stop-opacity="0.4"/><stop offset="${(AISLE.to + 4) / COLUMNS}" stop-color="#fff"/></linearGradient>
-<mask id="aisle" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#open)"/></mask>`
+<mask id="sides" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#edges)"/></mask>`
 
   // The grazing reindeer, mirrored to face into the scene.
   const place = (cells: Cell[]): Cell[] => shift(mirror(cells), deerX, deerY)
@@ -492,15 +475,15 @@ text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 <rect width="${W}" height="${H}" fill="url(#grid)" mask="url(#sides)"/>
 <g class="glow"><ellipse cx="${W - 13 * CELL}" cy="${9 * CELL}" rx="520" ry="420" fill="url(#sun)"/></g>
 ${mosaic(sunCells())}${twinkle(sunCells(), 0.12, '#fffaf0', 0.6)}
-<g mask="url(#aisle)">${snowfall('far', 46, 11, '#b9b09c', 'fallB', 'swayB', 17)}</g>
-${far.fill}${mosaic(far.cells)}${mosaic(farPines)}${mosaic(cabin)}${twinkle(cabin.filter(c => c.kind === 'fy'), 1, '#fffaf0', 0.7)}
+${snowfall('far', 46, 11, '#b9b09c', 'fallB', 'swayB', 17)}
+${far.fill}${mosaic(far.cells)}${mosaic(farPines)}
 <rect y="${(ROWS - 24) * CELL}" width="${W}" height="${12 * CELL}" fill="url(#haze)"/>
 ${mid.fill}${mosaic(mid.cells)}${shadowed(midPines, 0.1)}
-${deepSnow()}${mosaic(snow)}${twinkle(snow.filter(c => c.kind !== 'v'), 0.05, '#e2b567', 0.45)}
+${deepSnow()}${mosaic(snow)}${twinkle(snow, 0.05, '#e2b567', 0.45)}
 ${deer}
 ${shadowed(tree, 0.22)}${twinkle(tree.filter(c => c.kind === 'l' || c.kind === 'y'), 0.7, '#fffaf0', 0.75)}
 ${sleigh}
 ${sparkle(1420, 330, 2.2, 2.2, 8)}${sparkle(300, 210, 2, 3.6, 9)}${sparkle(1540, 470, 2, 6.1, 11)}${sparkle(1250, 120, 1.8, 0.7, 7)}${sparkle(90, 120, 1.8, 7.5, 9)}${sparkle(420, 380, 2, 1.9, 8)}
-<g mask="url(#aisle)">${snowfall('near', 30, 16, '#a99f88', 'fallA', 'swayA', 41)}</g>
+${snowfall('near', 24, 16, '#a99f88', 'fallA', 'swayA', 41)}
 </svg>`
 }
