@@ -1,6 +1,7 @@
 // Snowy Noel: a sunny Christmas morning on a tile grid, every tile a square with a glyph in it, in Claude's warm beige.
-// A decorated tree stands at the left edge, a reindeer grazes in the snow on the right under two pines, a small bird
-// flies back and forth near the sidebar's edge, glyph snow drifts down. A LIGHT-window scene.
+// Three depths of snow: a hazy far ridge with tiny pines, a mid ridge with a few pines, the near drifts. A reindeer grazes
+// at the bottom left, a decorated tree stands at the right, Santa's sleigh crosses the sky at the top left, glyph snow
+// drifts down. Farther things are paler and cast lighter or no shadows. A LIGHT-window scene.
 // Pure string building, the same every time: shapes are drawn from geometry and rasterised onto the grid.
 
 const CELL = 15
@@ -30,12 +31,24 @@ const KINDS: Record<string, Paint> = {
   d: { tile: '#a87450', glyph: '#d0a27e', opacity: 1 }, // reindeer coat
   D: { tile: '#6f4e37', glyph: '#9c7a5e', opacity: 1 }, // antler, leg
   e: { tile: '#d8b795', glyph: '#f1dcc4', opacity: 1 }, // reindeer belly, muzzle, tail
-  k: { tile: '#3d3929', glyph: '#6f6a58', opacity: 1 }, // bird, nose, hoof
-  r: { tile: '#d97757', glyph: '#f4c0aa', opacity: 1 }, // bird breast
+  k: { tile: '#3d3929', glyph: '#6f6a58', opacity: 1 }, // nose, hoof
   n: { tile: '#ecc98c', glyph: '#f8e6c2', opacity: 1 }, // sun rim
   N: { tile: '#f4dba6', glyph: '#fdf3dc', opacity: 1 }, // sun core
   b: { tile: '#788c5d', glyph: '#c9d4b0', opacity: 1 }, // gift, olive
   B: { tile: '#fdfcf8', glyph: '#d97757', opacity: 1 }, // ribbon, ivory
+  // The mid ridge: the same things a step back, a little paler.
+  M: { tile: '#f8f6f0', glyph: '#e3ded2', opacity: 1 }, // mid ridge crest
+  mG: { tile: '#8d9a76', glyph: '#aab595', opacity: 1 },
+  mg: { tile: '#9ca986', glyph: '#bac4a6', opacity: 1 },
+  mh: { tile: '#adb799', glyph: '#c9d0b7', opacity: 1 },
+  ms: { tile: '#fbfaf5', glyph: '#e4e0d5', opacity: 1 },
+  mt: { tile: '#a88d73', glyph: '#c6ae96', opacity: 1 },
+  // The far ridge: hazed into the sky.
+  F: { tile: '#f2efe7', glyph: '#e6e1d6', opacity: 1 }, // far ridge crest
+  fg: { tile: '#bcc3ab', glyph: '#ced4bf', opacity: 1 },
+  fh: { tile: '#c9cfba', glyph: '#d9dece', opacity: 1 },
+  fs: { tile: '#f6f4ee', glyph: '#e8e4da', opacity: 1 },
+  ft: { tile: '#cdbfad', glyph: '#ddd2c4', opacity: 1 },
 }
 
 function hash(x: number, y: number): number {
@@ -101,10 +114,10 @@ function pineCells(cx: number, base: number, tiers: number, tierRows: number, de
         if (lastRow && pick < 0.8) kind = 's'
         else if (r === 0 && t > 0 && pick < 0.35) kind = 's'
         else if (decorate && !lastRow) {
-          if (pick < 0.07) kind = 'o'
-          else if (pick < 0.11) kind = 'c'
-          else if (pick < 0.15) kind = 'y'
-          else if (pick < 0.21) kind = 'l'
+          if (pick < 0.05) kind = 'o'
+          else if (pick < 0.08) kind = 'c'
+          else if (pick < 0.11) kind = 'y'
+          else if (pick < 0.16) kind = 'l'
         }
         cells.push({ x, y, kind, body: true })
       }
@@ -133,16 +146,53 @@ function giftCells(x0: number, y0: number, w: number, h: number, box: string, ri
   return cells
 }
 
-/** The tree and its gifts: the left edge of the scene. */
+/** The decorated tree and its gifts: the right side of the scene. */
 function treeCells(): Cell[] {
-  const cx = 15
+  const cx = COLUMNS - 17
   const base = groundTop(cx)
   return [
-    ...pineCells(cx, base, 4, 10, true),
-    ...giftCells(cx - 8, base - 3, 5, 3, 'o', 'B'),
-    ...giftCells(cx + 3, base - 2, 4, 2, 'b', 'B'),
-    ...giftCells(cx - 3, base - 1, 3, 2, 'y', 'c'),
+    ...pineCells(cx, base, 3, 9, true),
+    ...giftCells(cx - 9, base - 2, 5, 3, 'o', 'B'),
+    ...giftCells(cx + 4, base - 1, 4, 2, 'b', 'B'),
+    ...giftCells(cx - 3, base, 3, 2, 'y', 'c'),
   ]
+}
+
+/** A ridge line behind the near drifts. */
+function ridgeTop(x: number, base: number, amp: number, seed: number): number {
+  return Math.round(base - Math.sin(x / 11 + seed) * amp - Math.sin(x / 4.7 + seed * 3) * amp * 0.35 - (hash(x, seed * 13) - 0.5) * 0.8)
+}
+
+/** A ridge: one crest row of tiles, and below it a fill of the ridge's tile pattern. */
+function ridge(top: (x: number) => number, crest: string, tile: string): { cells: Cell[]; fill: string } {
+  const cells: Cell[] = []
+  let d = ''
+  for (let x = 0; x < COLUMNS; x += 1) {
+    const y = top(x)
+    cells.push({ x, y, kind: crest })
+    d += `M${x * CELL} ${(y + 1) * CELL}h${CELL}v${(ROWS - y - 1) * CELL}h-${CELL}z`
+  }
+  return { cells, fill: `<path d="${d}" fill="url(#${tile})"/>` }
+}
+
+/** A small far pine: a plain cone, snow on every other row. */
+function tinyPine(cx: number, base: number, rows: number): Cell[] {
+  const cells: Cell[] = []
+  const top = base - rows - 1
+  for (let r = 0; r < rows; r += 1) {
+    const half = Math.floor((r + 1) * 0.45)
+    for (let x = cx - half; x <= cx + half; x += 1) {
+      const kind = r % 2 === 1 && hash(x, top + r) < 0.7 ? 'fs' : x > cx ? 'fh' : 'fg'
+      cells.push({ x, y: top + r, kind })
+    }
+  }
+  cells.push({ x: cx, y: base - 1, kind: 'ft' })
+  return cells
+}
+
+/** Cells repainted with another palette: the same pine a step farther back. */
+function recolor(cells: Cell[], prefix: string): Cell[] {
+  return cells.map(c => ({ ...c, kind: `${prefix}${c.kind === 'G' ? 'G' : c.kind === 'h' ? 'h' : c.kind === 't' ? 't' : c.kind === 's' ? 's' : 'g'}` }))
 }
 
 /**
@@ -195,25 +245,68 @@ function reindeerCells(head: readonly [number, number], part: 'body' | 'head'): 
   return cells
 }
 
-/** A small bird side-on, facing right, wings up or down. */
-function birdCells(wingsUp: boolean): Cell[] {
+/** Cells from rows of letters, '.' empty, the top left letter at (x0, y0). */
+function art(rows: readonly string[], x0: number, y0: number): Cell[] {
   const cells: Cell[] = []
-  for (let y = -4; y <= 3; y += 1) {
-    for (let x = -5; x <= 5; x += 1) {
-      const body = (x / 2.8) ** 2 + (y / 1.3) ** 2
-      if (body <= 1) {
-        cells.push({ x, y, kind: x >= 0 && y >= 0 ? 'r' : 'k', body: true })
-        continue
-      }
-      if (x === 3 && y === -1) cells.push({ x, y, kind: 'k', body: true })
-      else if (x === 4 && y === -1) cells.push({ x, y, kind: 'y', body: true })
-      else if ((x === -3 || x === -4) && y === -1) cells.push({ x, y, kind: 'k', body: true })
-      else if (wingsUp && x >= -1 && x <= 0 && y >= -3 && y <= -2) cells.push({ x, y, kind: 'k', body: true })
-      else if (wingsUp && x === -2 && y === -4) cells.push({ x, y, kind: 'k', body: true })
-      else if (!wingsUp && x >= -1 && x <= 0 && y >= 2 && y <= 3) cells.push({ x, y, kind: 'k', body: true })
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x += 1) {
+      const kind = row[x]
+      if (kind !== undefined && kind !== '.') cells.push({ x: x0 + x, y: y0 + y, kind })
     }
-  }
+  })
   return cells
+}
+
+/** Later cells win where two land on the same tile. */
+function merge(...lists: Cell[][]): Cell[] {
+  const at = new Map<string, Cell>()
+  for (const list of lists) for (const c of list) at.set(`${c.x},${c.y}`, c)
+  return [...at.values()]
+}
+
+/** Santa in his sleigh, facing right: hat and pompom, beard, a sack behind him, gold runners. */
+const SLEIGH = [
+  '....woo.......',
+  '...ooooo......',
+  '...wwwww......',
+  '.y..eeke......',
+  'ttt.wwwe.....c',
+  'tttoowwoo...cc',
+  'yyyyyyyyyyyyyc',
+  '.cccccccccccc.',
+  '..cccccccccc.y',
+  '.yyyyyyyyyyyy.',
+]
+
+/** A flying reindeer, facing right; N is its nose. Its legs come in two strides. */
+const FLYER = [
+  '........D.D.',
+  '.........DD.',
+  '.........dddN',
+  '.e......dd..',
+  '.dddddddd...',
+  '..eeeeeed...',
+]
+const STRIDES = [
+  ['.D......D...', 'k........k..'],
+  ['..D....D....', '...k....k...'],
+]
+
+/** The team in its own frame: the sleigh, two reindeer pulling ahead and a little higher, a gold trace between them. */
+const TEAM = [
+  { x: 17, y: 1, nose: 'k' },
+  { x: 31, y: -1, nose: 'c' },
+]
+
+function teamBody(): Cell[] {
+  const trace: Cell[] = []
+  for (let x = 14; x <= 39; x += 1) trace.push({ x, y: Math.round(6 - ((x - 14) / 25) * 3), kind: 'y' })
+  const flyers = TEAM.map(f => art(FLYER.map(row => row.replace('N', f.nose)), f.x, f.y))
+  return merge(trace, art(SLEIGH, 0, 2), ...flyers)
+}
+
+function teamLegs(stride: number): Cell[] {
+  return TEAM.flatMap((f, i) => art(STRIDES[(stride + i) % 2] ?? [], f.x, f.y + FLYER.length))
 }
 
 /** The sun in the top right corner: a ragged disc of pale tiles. */
@@ -280,6 +373,11 @@ function shift(cells: Cell[], dx: number, dy: number): Cell[] {
   return cells.map(c => ({ ...c, x: c.x + dx, y: c.y + dy }))
 }
 
+/** Cells mirrored left to right about x = 0. */
+function mirror(cells: Cell[]): Cell[] {
+  return cells.map(c => ({ ...c, x: -c.x }))
+}
+
 /** A veil that comes and goes over some of the cells: twinkling bulbs, glinting snow. */
 function twinkle(cells: Cell[], share: number, color: string, peak: number): string {
   let out = ''
@@ -314,24 +412,36 @@ const GRAZE: readonly (readonly [number, number])[] = [
   [-8, -3],
 ]
 
+/** Where the sleigh flies: from near the sidebar out over the window and back, in cells. */
+const FLIGHT = { from: [4, 7], to: [30, 3], seconds: 80 } as const
+
 export function buildScene(): string {
-  const deerX = COLUMNS - 26
+  const deerX = 29
   const deerY = groundTop(deerX) - 6
-  const pines = [...pineCells(COLUMNS - 12, groundTop(COLUMNS - 12), 4, 8, false), ...pineCells(COLUMNS - 4, groundTop(COLUMNS - 4) + 1, 3, 8, false)]
   const tree = treeCells()
   const snow = snowCells()
 
+  const farTop = (x: number): number => ridgeTop(x, ROWS - 17, 2.2, 1)
+  const midTop = (x: number): number => ridgeTop(x, ROWS - 11, 1.6, 4)
+  const far = ridge(farTop, 'F', 'farTile')
+  const mid = ridge(midTop, 'M', 'midTile')
+  const farPines = [[4, 6], [24, 5], [36, 7], [51, 5], [60, 6], [79, 7], [99, 5]].flatMap(([x = 0, rows = 5]) => tinyPine(x, farTop(x) + 1, rows))
+  const midPines = [14, 66].flatMap(x => recolor(pineCells(x, midTop(x) + 1, 2, 6, false), 'm'))
+
+  const [fx, fy] = FLIGHT.from
+  const [tx, ty] = FLIGHT.to
   const style = `
 text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-anchor:middle}
 .pose{opacity:0;animation:turn 18s linear infinite}
-.wing{opacity:0;animation:flap 1.6s steps(1) infinite}
+.stride{opacity:0;animation:flap .9s steps(1) infinite}
 .star{animation:twinkle 9s ease-in-out infinite}
 .dim{opacity:0;animation:dim 6s ease-in-out infinite alternate}
 .glow{animation:breathe 14s ease-in-out infinite alternate}
 .fallA{animation:fall 60s linear infinite}.fallB{animation:fall 95s linear infinite}
 .swayA{animation:sway 11s ease-in-out infinite alternate}.swayB{animation:sway 15s ease-in-out infinite alternate-reverse}
-.birdX{animation:birdX 70s ease-in-out infinite}
-.flip{transform-box:fill-box;transform-origin:center;animation:flip 70s steps(1) infinite}
+.sleighX{animation:sleighX ${FLIGHT.seconds}s ease-in-out infinite}
+.flip{transform-box:fill-box;transform-origin:center;animation:flip ${FLIGHT.seconds}s steps(1) infinite}
+.bob{animation:bob 2.6s ease-in-out infinite alternate}
 @keyframes turn{0%{opacity:0}1.5%{opacity:1}25%{opacity:1}26.5%{opacity:0}100%{opacity:0}}
 @keyframes flap{0%{opacity:1}50%{opacity:0}}
 @keyframes twinkle{0%,100%{opacity:0}50%{opacity:.9}}
@@ -339,9 +449,10 @@ text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 @keyframes breathe{from{opacity:.55}to{opacity:1}}
 @keyframes fall{from{transform:translateY(0)}to{transform:translateY(${H}px)}}
 @keyframes sway{from{transform:translateX(-12px)}to{transform:translateX(12px)}}
-@keyframes birdX{0%{transform:translate(${8 * CELL}px,${18 * CELL}px)}50%{transform:translate(${27 * CELL}px,${13 * CELL}px)}100%{transform:translate(${8 * CELL}px,${18 * CELL}px)}}
+@keyframes sleighX{0%{transform:translate(${fx * CELL}px,${fy * CELL}px)}50%{transform:translate(${tx * CELL}px,${ty * CELL}px)}100%{transform:translate(${fx * CELL}px,${fy * CELL}px)}}
 @keyframes flip{0%{transform:scaleX(1)}50%{transform:scaleX(-1)}}
-.birdX{transform:translate(${8 * CELL}px,${18 * CELL}px)}.pose:first-child,.wing:first-child{opacity:1}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-9px)}}
+.sleighX{transform:translate(${fx * CELL}px,${fy * CELL}px)}.pose:first-child,.stride:first-child{opacity:1}
 @media (prefers-reduced-motion: reduce){*{animation:none!important}}`
 
   const defs = `
@@ -349,12 +460,19 @@ text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#f0d9a8" stop-opacity="0.75"/><stop offset="0.3" stop-color="#f0d9a8" stop-opacity="0.4"/><stop offset="0.65" stop-color="#f0d9a8" stop-opacity="0.12"/><stop offset="1" stop-color="#f0d9a8" stop-opacity="0"/></radialGradient>
 <pattern id="grid" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><path d="M0 0.5h${CELL}M0.5 0v${CELL}" stroke="#b8ad94" stroke-opacity="0.12" fill="none"/></pattern>
 <linearGradient id="edges" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="0.22" stop-color="#fff" stop-opacity="0"/><stop offset="0.78" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+<linearGradient id="haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7f4ec" stop-opacity="0"/><stop offset="1" stop-color="#f7f4ec" stop-opacity="0.55"/></linearGradient>
 <pattern id="snowTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#f6f3ec" stroke="#fff" stroke-opacity="0.3"/><text x="${CELL / 2}" y="11" fill="#ddd8cb">+</text></pattern>
+<pattern id="midTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#f3f0e8"/><text x="${CELL / 2}" y="11" fill="#e2ddd1">:</text></pattern>
+<pattern id="farTile" width="${CELL}" height="${CELL}" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="${CELL - 2}" height="${CELL - 2}" fill="#efebe3"/><text x="${CELL / 2}" y="11" fill="#e5e0d5">.</text></pattern>
 <mask id="sides" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#edges)"/></mask>`
 
-  const deer = shadowed(shift(reindeerCells([0, 0], 'body'), deerX, deerY), 0.22) + `<g>${GRAZE.map((head, i) => `<g class="pose" style="animation-delay:-${(18 * (4 - i)) / 4}s">${shadowed(shift(reindeerCells(head, 'head'), deerX, deerY), 0.22)}</g>`).join('')}</g>`
+  // The grazing reindeer, mirrored to face into the scene.
+  const place = (cells: Cell[]): Cell[] => shift(mirror(cells), deerX, deerY)
+  const deer = shadowed(place(reindeerCells([0, 0], 'body')), 0.22) + `<g>${GRAZE.map((head, i) => `<g class="pose" style="animation-delay:-${(18 * (4 - i)) / 4}s">${shadowed(place(reindeerCells(head, 'head')), 0.22)}</g>`).join('')}</g>`
 
-  const bird = [true, false].map((up, i) => `<g class="wing" style="animation-delay:-${i * 0.8}s">${mosaic(birdCells(up))}</g>`).join('')
+  // The sleigh is far up in the sky: drawn smaller, no shadow on the snow.
+  const legs = [0, 1].map(i => `<g class="stride" style="animation-delay:-${i * 0.45}s">${mosaic(teamLegs(i))}</g>`).join('')
+  const sleigh = `<g class="sleighX"><g class="flip"><g class="bob"><g transform="scale(0.72)">${mosaic(teamBody())}<g>${legs}</g></g></g></g></g>`
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" font-family="monospace"><style>${style}</style><defs>${defs}</defs>
 <rect width="${W}" height="${H}" fill="url(#sky)"/>
@@ -362,11 +480,13 @@ text{font:800 ${CELL - 4}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
 <g class="glow"><ellipse cx="${W - 13 * CELL}" cy="${9 * CELL}" rx="520" ry="420" fill="url(#sun)"/></g>
 ${mosaic(sunCells())}${twinkle(sunCells(), 0.12, '#fffaf0', 0.6)}
 ${snowfall('far', 46, 11, '#b9b09c', 'fallB', 'swayB', 17)}
+${far.fill}${mosaic(far.cells)}${mosaic(farPines)}
+<rect y="${(ROWS - 24) * CELL}" width="${W}" height="${12 * CELL}" fill="url(#haze)"/>
+${mid.fill}${mosaic(mid.cells)}${shadowed(midPines, 0.1)}
 ${deepSnow()}${mosaic(snow)}${twinkle(snow.filter(c => c.kind !== 'v'), 0.05, '#e2b567', 0.45)}
-${shadowed(pines, 0.2)}
 ${deer}
 ${shadowed(tree, 0.22)}${twinkle(tree.filter(c => c.kind === 'l' || c.kind === 'y'), 0.7, '#fffaf0', 0.75)}
-<g class="birdX"><g class="flip">${bird}</g></g>
+${sleigh}
 ${sparkle(1420, 330, 2.2, 2.2, 8)}${sparkle(300, 210, 2, 3.6, 9)}${sparkle(1540, 470, 2, 6.1, 11)}${sparkle(1250, 120, 1.8, 0.7, 7)}${sparkle(90, 120, 1.8, 7.5, 9)}${sparkle(420, 380, 2, 1.9, 8)}
 ${snowfall('near', 24, 16, '#a99f88', 'fallA', 'swayA', 41)}
 </svg>`

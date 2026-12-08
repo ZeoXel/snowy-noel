@@ -66,6 +66,6 @@ export const register: Register = on => {
     const { Svg } = $.ui.resolve(e)
     scene ??= buildScene()
 
-    return <Svg source={scene} alt="像素格子画的晴天雪地：装饰好的圣诞树、低头吃草的驯鹿、来回飞的小鸟，字符雪花慢慢飘落" isInteractive />
+    return <Svg source={scene} alt="像素格子画的晴天雪地：远中近三层雪坡和松树，左下角低头吃草的驯鹿，右边装饰好的圣诞树，圣诞老人驾驯鹿雪橇从天上来回飞过，字符雪花慢慢飘落" isInteractive />
   })
 }
